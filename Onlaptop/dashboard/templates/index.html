@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Wildfire Monitoring Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<h1>Smart Wildfire Monitoring System</h1>
+
+<div id="alert-banner" class="alert-banner" style="display:none;">
+    🚨 ALERT ACTIVE – CAMERA CAPTURED
+</div>
+
+<h2 class="section-title">Live Sensors</h2>
+<div class="cards">
+    <div class="card">🌡 Temp<br><span id="temp"></span> °C</div>
+    <div class="card">💧 Humidity<br><span id="hum"></span> %</div>
+    <div class="card">🔥 Smoke<br><span id="smoke"></span></div>
+    <div class="card">🌱 Soil<br><span id="soil"></span> %</div>
+</div>
+
+<div class="status-bar">
+    🟢 LoRa: <span id="lora"></span> |
+    📷 Camera: <span id="camera"></span> |
+    🧠 AI: <span id="ai"></span>
+</div>
+
+<h2 class="section-title">Alert Analysis</h2>
+<div id="event-box" class="event-container" style="display:none;">
+    <div class="camera-box">
+        <h3>Camera Capture</h3>
+        <img id="cam">
+        <p class="time">Captured at: <span id="time"></span></p>
+    </div>
+
+    <div class="ai-box" id="ai-box">
+        <h3>AI Result</h3>
+        <p id="status"></p>
+        <p>Probability: <span id="prob"></span></p>
+        <button onclick="resetAlert()">Reset Alert</button>
+    </div>
+
+    <div class="sensor-box">
+        <h3>Sensor Snapshot</h3>
+        <ul>
+            <li>🌡 Temp: <span id="s-temp"></span> °C</li>
+            <li>💧 Humidity: <span id="s-hum"></span> %</li>
+            <li>🔥 Smoke: <span id="s-smoke"></span></li>
+            <li>🌱 Soil: <span id="s-soil"></span> %</li>
+        </ul>
+    </div>
+</div>
+
+<h2 class="section-title">Sensor History</h2>
+<div class="charts">
+    <div class="chart-box">
+        <canvas id="tempChart"></canvas>
+    </div>
+    <div class="chart-box">
+        <canvas id="smokeChart"></canvas>
+    </div>
+</div>
+
+<h2 class="section-title">Alert History</h2>
+<div class="history-box">
+    <table>
+        <thead>
+            <tr>
+                <th>Time</th>
+                <th>Probability</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody id="history-table"></tbody>
+    </table>
+</div>
+
+<script>
+const tempCtx = document.getElementById('tempChart').getContext('2d');
+const smokeCtx = document.getElementById('smokeChart').getContext('2d');
+
+const tempChart = new Chart(tempCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Temperature (°C)', data: [], borderWidth: 2 }] },
+    options: { responsive: true, scales: { y: { beginAtZero: false } } }
+});
+
+const smokeChart = new Chart(smokeCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Smoke Level', data: [], borderWidth: 2 }] },
+    options: { responsive: true, scales: { y: { beginAtZero: true } } }
+});
+
+async function fetchData() {
+    const res = await fetch("/data");
+    const data = await res.json();
+
+    // Live sensors
+    document.getElementById("temp").innerText = data.live.temperature;
+    document.getElementById("hum").innerText = data.live.humidity;
+    document.getElementById("smoke").innerText = data.live.smoke;
+    document.getElementById("soil").innerText = data.live.soil;
+
+    // System status
+    document.getElementById("lora").innerText = data.system.lora;
+    document.getElementById("camera").innerText = data.system.camera;
+    document.getElementById("ai").innerText = data.system.ai;
+
+    // Event section
+    const banner = document.getElementById("alert-banner");
+    const eventBox = document.getElementById("event-box");
+    const aiBox = document.getElementById("ai-box");
+
+    if (data.event) {
+        banner.style.display = "block";
+        eventBox.style.display = "grid";
+
+        document.getElementById("cam").src = data.event.image;
+        document.getElementById("status").innerText = data.event.status;
+        document.getElementById("prob").innerText = data.event.prob;
+        document.getElementById("time").innerText = data.event.time;
+
+        document.getElementById("s-temp").innerText = data.event.sensors.temperature;
+        document.getElementById("s-hum").innerText = data.event.sensors.humidity;
+        document.getElementById("s-smoke").innerText = data.event.sensors.smoke;
+        document.getElementById("s-soil").innerText = data.event.sensors.soil;
+
+        aiBox.className = "ai-box " + data.event.level;
+    } else {
+        banner.style.display = "none";
+        eventBox.style.display = "none";
+    }
+
+    // Charts
+    tempChart.data.labels = data.graphs.time;
+    tempChart.data.datasets[0].data = data.graphs.temperature;
+    tempChart.update();
+
+    smokeChart.data.labels = data.graphs.time;
+    smokeChart.data.datasets[0].data = data.graphs.smoke;
+    smokeChart.update();
+
+    // History table
+    const table = document.getElementById("history-table");
+    table.innerHTML = "";
+    data.history.forEach(e => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${e.time}</td><td>${e.prob}</td><td>${e.status}</td>`;
+        table.appendChild(row);
+    });
+}
+
+async function resetAlert() {
+    await fetch("/reset", { method: "POST" });
+}
+
+setInterval(fetchData, 2000);
+fetchData();
+</script>
+
+</body>
+</html>

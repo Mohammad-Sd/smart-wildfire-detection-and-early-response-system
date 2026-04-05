@@ -1,0 +1,13 @@
+dataset/
+venv/
+ai_env/
+*.h5
+*.tflite
+*.jpg
+.pio/
+.vscode/
+lib/
+logs/
+__pycache__/
+*.pyc
+*.pyo
